@@ -1,0 +1,18 @@
+[project]
+name = "research-agent"
+version = "0.1.0"
+description = "第12章 多智能体自主调研系统"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "openai>=1.40",
+    "pydantic>=2.7",
+    "python-dotenv>=1.0",
+    "numpy>=1.26",
+    "requests>=2.32",
+    "fastapi>=0.170.8",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[[tool.uv.index]]
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true

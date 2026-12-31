@@ -1,0 +1,26 @@
+name: research-agent
+
+services:
+  research-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: research-agent:latest
+    container_name: research-agent
+    ports:
+      - "8000:8000"
+    # 本机存在 .env 时自动注入；克隆仓库后请先 cp .env.example .env 并填写 Key
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5).status == 200 else 1)"
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 12s
