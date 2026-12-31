@@ -287,6 +287,38 @@
   .stat .num { font-size: 21px; font-weight: 800; color: var(--indigo-600); line-height: 1.2; }
   .stat .lbl { font-size: 12px; color: var(--ink-500); margin-top: 2px; }
 
+  /* 资料模式横幅（联网实证 / 模型知识） */
+  .mode-banner {
+    display: none; align-items: center; gap: 9px; margin-bottom: 14px;
+    padding: 10px 15px; border-radius: 12px; font-size: 13px; line-height: 1.55;
+    border: 1px solid; animation: fadeUp .4s ease;
+  }
+  .mode-banner.show { display: flex; }
+  .mode-banner.web { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+  .mode-banner.knowledge { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+  .mode-banner .dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; }
+  .mode-banner.web .dot { background: #10b981; }
+  .mode-banner.knowledge .dot { background: #f59e0b; }
+
+  /* 资料卡片：来源徽标 / 链接 / 未采用弱化 */
+  .src-tag {
+    flex: 0 0 auto; font-size: 10.5px; font-weight: 700; padding: 2px 8px;
+    border-radius: 999px; letter-spacing: .3px;
+  }
+  .src-tag.web { background: #dcfce7; color: #15803d; }
+  .src-tag.local { background: #e0e7ff; color: #4338ca; }
+  .doc-link { font-size: 12px; color: var(--indigo-600); word-break: break-all; text-decoration: none; }
+  .doc-link:hover { text-decoration: underline; }
+  .doc-item.skip { opacity: .52; }
+  .skip-tag {
+    flex: 0 0 auto; font-size: 10.5px; font-weight: 700; padding: 2px 8px;
+    border-radius: 999px; background: #f1f5f9; color: #94a3b8; border: 1px solid #e2e8f0;
+  }
+  .adopt-tag {
+    flex: 0 0 auto; font-size: 10.5px; font-weight: 700; padding: 2px 8px;
+    border-radius: 999px; background: #eef2ff; color: #4f46e5; border: 1px solid #e0e7ff;
+  }
+
   /* Markdown 排版 */
   .md-body { font-size: 14.5px; color: #1e293b; }
   .md-body > *:first-child { margin-top: 0; }
@@ -352,8 +384,8 @@
     background: #fbfcff; transition: all .18s;
   }
   .doc-item:hover { border-color: rgba(99,102,241,.3); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
-  .doc-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-  .doc-title { font-weight: 700; font-size: 14px; }
+  .doc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .doc-title { font-weight: 700; font-size: 14px; flex: 1 1 auto; min-width: 160px; }
   .doc-file { font-family: var(--mono); font-size: 11px; color: var(--ink-400); }
   .score-wrap { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .score-bar { width: 74px; height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
@@ -446,7 +478,7 @@
 <div class="wrap">
   <div class="hero">
     <h2>输入调研目标，数字团队自主协作完成报告</h2>
-    <p>调度 Agent 拆解任务，收集 Agent 检索本地知识库，分析 Agent 分类整理，写作 Agent 生成大纲与分章正文，汇总 Agent 输出结构化调研报告 —— 全流程实时可见。</p>
+    <p>调度 Agent 拆解任务，收集 Agent 联网搜索并检索本地知识库，分析 Agent 围绕主题筛选分类，写作 Agent 生成大纲与分章正文，汇总 Agent 输出带参考来源的调研报告 —— 任意主题均可调研，全流程实时可见。</p>
   </div>
 
   <div class="layout">
@@ -454,11 +486,11 @@
     <div>
       <section class="card card-pad">
         <div class="card-title"><span class="bar"></span>调研任务</div>
-        <textarea id="taskInput" placeholder="例如：调研自主智能体在企业知识管理中的应用，并生成技术分析报告">调研自主智能体在企业知识管理中的应用，并生成技术分析报告</textarea>
+        <textarea id="taskInput" placeholder="输入任意想调研的主题，例如：部落冲突13本兵种玩法">部落冲突13本兵种玩法</textarea>
 
         <div class="chips">
+          <span class="chip" data-q="部落冲突13本兵种玩法">部落冲突13本兵种玩法</span>
           <span class="chip" data-q="调研自主智能体在企业知识管理中的应用，并生成技术分析报告">企业知识管理</span>
-          <span class="chip" data-q="调研多Agent协同系统的技术架构与落地案例，输出调研报告">多Agent协同</span>
           <span class="chip" data-q="调研RAG知识库与自主智能体结合的技术方案和发展趋势">RAG 技术方案</span>
         </div>
 
@@ -507,9 +539,10 @@
       <div class="tab-body">
         <!-- 报告 -->
         <div class="tab-pane active" id="pane-report">
+          <div class="mode-banner" id="modeBanner"><span class="dot"></span><span id="modeBannerText"></span></div>
           <div class="stats-bar" id="statsBar">
             <div class="stat"><div class="num" id="statChapters">0</div><div class="lbl">生成章节</div></div>
-            <div class="stat"><div class="num" id="statMaterials">0</div><div class="lbl">引用资料</div></div>
+            <div class="stat"><div class="num" id="statMaterials">0</div><div class="lbl">收集资料</div></div>
             <div class="stat"><div class="num" id="statChars">0</div><div class="lbl">报告字数</div></div>
           </div>
           <div id="reportArea">
@@ -539,7 +572,7 @@
         <div class="tab-pane" id="pane-docs">
           <div class="empty" id="docsEmpty">
             <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#c7d2fe" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            <h3>暂无收集资料</h3><p>收集 Agent 会检索 local_docs 本地知识库，并按向量相关度排序展示。</p>
+            <h3>暂无收集资料</h3><p>收集 Agent 会联网搜索最新资料，并检索 local_docs 本地知识库按相关度排序展示。</p>
           </div>
           <div class="data-list" id="docsList"></div>
         </div>
@@ -807,19 +840,36 @@ function renderDocs(docs) {
   document.getElementById("docsEmpty").style.display = "none";
   badgeDocs.textContent = docs.length;
   badgeDocs.classList.add("live");
-  const maxScore = Math.max(...docs.map((d) => d.score || 0), 0.0001);
-  list.innerHTML = docs.map((d) => `
-    <div class="doc-item">
+  const scored = docs.filter((d) => typeof d.score === "number" && d.score > 0);
+  const maxScore = Math.max(...scored.map((d) => d.score), 0.0001);
+  list.innerHTML = docs.map((d) => {
+    const isWeb = d.source === "web";
+    const statusTag = d.adopted === false
+      ? '<span class="skip-tag">不相关 · 已剔除</span>'
+      : d.adopted === true
+        ? '<span class="adopt-tag">已采用</span>'
+        : "";
+    const meta = isWeb
+      ? '<span class="src-tag web">联网</span>'
+      : `<span class="src-tag local">本地</span>
+         <span class="score-wrap">
+           <span class="score-bar"><span class="score-fill" style="width:${Math.round((d.score / maxScore) * 100)}%"></span></span>
+           <span class="score-num">${(d.score || 0).toFixed(3)}</span>
+         </span>`;
+    const link = d.url
+      ? `<a class="doc-link" href="${escapeHtml(d.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(d.url)}</a>`
+      : "";
+    return `
+    <div class="doc-item${d.adopted === false ? " skip" : ""}">
       <div class="doc-head">
         <span class="doc-title">${escapeHtml(d.title)}</span>
-        <span class="doc-file">${escapeHtml(d.title.endsWith(".txt") ? d.title : "")}</span>
-        <span class="score-wrap">
-          <span class="score-bar"><span class="score-fill" style="width:${Math.round((d.score / maxScore) * 100)}%"></span></span>
-          <span class="score-num">${(d.score || 0).toFixed(3)}</span>
-        </span>
+        ${statusTag}
+        ${meta}
       </div>
-      <div class="doc-content">${escapeHtml(d.content)}</div>
-    </div>`).join("");
+      <div class="doc-content">${escapeHtml(d.content || "（无摘要）")}</div>
+      ${link}
+    </div>`;
+  }).join("");
 }
 
 function renderClassified(classified) {
@@ -850,6 +900,20 @@ function showStats(stats) {
   document.getElementById("statChapters").textContent = stats.chapters;
   document.getElementById("statMaterials").textContent = stats.materials;
   document.getElementById("statChars").textContent = stats.report_chars;
+
+  const banner = document.getElementById("modeBanner");
+  const bannerText = document.getElementById("modeBannerText");
+  banner.classList.remove("web", "knowledge");
+  if (stats.knowledge_mode) {
+    banner.classList.add("show", "knowledge");
+    bannerText.textContent = "未检索到与主题直接相关的可用资料，本报告由大模型基于自身知识生成；游戏版本、数值等时效信息请以官方最新来源为准。";
+  } else if (stats.web_sources > 0) {
+    banner.classList.add("show", "web");
+    bannerText.textContent = `分析 Agent 已筛选并采用 ${stats.web_sources} 条联网资料，来源链接见报告末尾「参考资料」与「资料收集」页签。`;
+  } else {
+    banner.classList.add("show", "knowledge");
+    bannerText.textContent = "本次未获取到可引用的联网来源，报告主要基于本地知识库与模型补充知识，建议核实最新信息。";
+  }
 }
 
 /* ============================================================
@@ -907,8 +971,8 @@ function handleEvent(evt) {
       } else if (evt.status === "done") {
         const doneText = {
           parse: "任务结构与子任务已确定",
-          collect: "本地资料检索与向量排序完成",
-          classify: "资料分类整理完成",
+          collect: "联网搜索与本地向量检索完成",
+          classify: "主题相关性筛选与分类完成",
           outline: "报告大纲已生成",
           write: "全部章节正文生成完毕",
           merge: "完整报告已汇总",
@@ -924,7 +988,10 @@ function handleEvent(evt) {
       break;
     case "documents":
       renderDocs(evt.data);
-      setStep("collect", "active", `检索到 ${evt.data.length} 篇资料，已按相关度排序`);
+      // 第二次 documents 事件（筛选后回写采用状态）只刷新列表，不回退步骤状态
+      if (!evt.silent) {
+        setStep("collect", "active", `检索到 ${evt.data.length} 篇资料（联网 + 本地），已按相关度排序`);
+      }
       break;
     case "classified":
       renderClassified(evt.data);
@@ -983,6 +1050,8 @@ async function startResearch() {
   badgeDocs.textContent = "0"; badgeClassified.textContent = "0"; badgeOutline.textContent = "–";
   badgeDocs.classList.remove("live"); badgeClassified.classList.remove("live"); badgeOutline.classList.remove("live");
   document.getElementById("statsBar").classList.remove("show");
+  const modeBanner = document.getElementById("modeBanner");
+  modeBanner.classList.remove("show", "web", "knowledge");
   document.getElementById("docsList").innerHTML = "";
   document.getElementById("classifiedList").innerHTML = "";
   document.getElementById("outlineView").style.display = "none";

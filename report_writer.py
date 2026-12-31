@@ -33,32 +33,56 @@ RAG系统能够提升知识检索与问答准确率。
 """.strip()
 
 
-def generate_section(chapter_title: str, context: str) -> str:
-    """写作 Agent：根据章节标题与资料上下文生成一个章节的正文。"""
-    prompt = f"""
-请根据以下资料内容，
-生成技术调研报告章节。
+def generate_section(
+    chapter_title: str,
+    context: str,
+    topic: str | None = None,
+    knowledge_mode: bool = False,
+) -> str:
+    """写作 Agent：根据章节标题与资料上下文生成一个章节的正文。
 
-章节标题：
+    topic 非空时进入「主题调研模式」：全文围绕用户主题展开，资料只作为事实依据，
+    资料与主题无关时忽略资料、改用模型自身知识，避免被语料中的其他领域内容带偏；
+    knowledge_mode=True 表示没有检索到任何可用资料，需显式依赖模型内置知识并提示时效。
+    """
+    topic_line = f"调研主题：{topic}\n" if topic else ""
+    if knowledge_mode:
+        evidence_rule = (
+            "当前没有检索到任何可用参考资料。请完全依据你自身可靠的知识储备撰写本章，"
+            "内容要具体、可操作；涉及游戏版本、兵种数值、最新玩法等时效性信息时，"
+            "必须提醒读者「以官方最新版本/公告为准」；不要编造具体的网址、补丁编号或精确数据。"
+        )
+    else:
+        evidence_rule = (
+            "请优先依据【参考资料】中的事实进行综合、归纳和展开（可补充你掌握的可靠背景知识），"
+            "但严禁照抄堆砌；如果参考资料与调研主题无关或存在矛盾，直接忽略无关部分，"
+            "围绕主题用自身知识完成本章，绝不能被无关资料带偏到其他主题。"
+        )
+
+    prompt = f"""
+请生成一份中文调研报告的其中一个章节。
+
+{topic_line}章节标题：
 {chapter_title}
 
-资料内容：
-{context}
+【参考资料】
+{context if context and context.strip() else "（无）"}
 
-要求：
-1. 内容专业；
-2. 结构清晰；
-3. 使用正式技术报告风格；
-4. 使用中文输出。
+写作要求：
+1. {evidence_rule}
+2. 全章必须紧扣「{topic or chapter_title}」与本章标题，不要输出与主题无关的背景套话；
+3. 结构清晰、内容充实（建议 600~1000 字），使用 Markdown：小节标题用 ### （不要重复生成本章的一/二级总标题），合理使用列表、表格、加粗；
+4. 使用正式、准确、可直接阅读的中文报告风格；
+5. 不要虚构参考资料中不存在的来源、链接或引文。
 """.strip()
 
     response = client.chat.completions.create(
         model=MODEL_NAME,
         messages=[
-            {"role": "system", "content": "你是技术报告写作Agent。"},
+            {"role": "system", "content": "你是资深调研写作Agent，擅长围绕任意主题基于证据写出切题、结构清晰的中文报告章节。"},
             {"role": "user", "content": prompt},
         ],
-        temperature=0.3,
+        temperature=0.4,
     )
     return response.choices[0].message.content
 

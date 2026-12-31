@@ -16,9 +16,27 @@
 运行：uv run python web_search.py
 """
 
+import base64
+import html as html_lib
+import re
+import shutil
+import subprocess
+import time
+from urllib.parse import parse_qs, urlparse
+
 import requests
 
 from config import SEARCH_SERVICE_URL
+
+# 浏览器样式请求头：部分站点会拦截默认的 python-requests UA
+_BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+}
 
 
 class WebSearchTool:
@@ -26,6 +44,104 @@ class WebSearchTool:
 
     def search(self, query: str, top_k: int = 5):
         raise NotImplementedError
+
+
+def _http_get_text(url: str, params: dict | None = None, timeout: int = 15, tries: int = 3) -> str:
+    """GET 网页文本：requests 失败（本机 OpenSSL 偶发 SSL EOF）时回退系统 curl。"""
+    prepared = requests.Request("GET", url, params=params, headers=_BROWSER_HEADERS).prepare()
+    full_url = prepared.url or url
+
+    last_exc: Exception | None = None
+    for attempt in range(tries):
+        try:
+            response = requests.get(full_url, headers=_BROWSER_HEADERS, timeout=timeout)
+            response.raise_for_status()
+            return response.text
+        except requests.RequestException as exc:
+            last_exc = exc
+            time.sleep(1.2 * (attempt + 1))
+
+    curl_bin = shutil.which("curl")
+    if curl_bin:
+        proc = subprocess.run(
+            [
+                curl_bin, "--ssl-no-revoke", "-sS", "--max-time", str(timeout),
+                "-A", _BROWSER_HEADERS["User-Agent"],
+                "-H", "Accept-Language: zh-CN,zh;q=0.9",
+                full_url,
+            ],
+            capture_output=True,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            return proc.stdout.decode("utf-8", errors="replace")
+
+    raise last_exc or RuntimeError("HTTP GET 失败且无 curl 可用")
+
+
+def _decode_bing_redirect(href: str) -> str:
+    """把 Bing 的 /ck/a?...&u=a1<base64> 跳转链接还原成真实目标 URL。"""
+    try:
+        parsed = urlparse(href)
+        if parsed.netloc.endswith("bing.com") and parsed.path.startswith("/ck/a"):
+            u = parse_qs(parsed.query).get("u", [""])[0]
+            if u.startswith("a1"):
+                raw = u[2:]
+                raw += "=" * (-len(raw) % 4)
+                return base64.urlsafe_b64decode(raw).decode("utf-8", errors="replace")
+    except Exception:
+        return href
+    return href
+
+
+class BingSearchAgent(WebSearchTool):
+    """免 Key 的 Bing 网页搜索 Agent：抓取 HTML 结果页并解析标题/链接/摘要。
+
+    作为教材预留 SearchAgent（独立搜索微服务）之外的开箱即用实现，
+    让任意调研主题（包括教材语料之外的话题）都能拿到真实联网资料。
+    """
+
+    SEARCH_URL = "https://cn.bing.com/search"
+
+    def search(self, query: str, top_k: int = 6):
+        html_text = _http_get_text(
+            self.SEARCH_URL,
+            params={"q": query, "setlang": "zh-CN", "mkt": "zh-CN", "count": str(top_k + 3)},
+        )
+        results: list[dict] = []
+        # 按自然结果块切分（每个 li.b_algo 为一条结果）
+        chunks = re.split(r'<li\s+class="b_algo"', html_text)[1:]
+        for chunk in chunks:
+            link_match = re.search(
+                r'<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
+                chunk, flags=re.S,
+            )
+            if not link_match:
+                continue
+            url = _decode_bing_redirect(html_lib.unescape(link_match.group(1)))
+            title = html_lib.unescape(re.sub(r"<[^>]+>", "", link_match.group(2))).strip()
+
+            snippet = ""
+            snip_match = (
+                re.search(r'<p[^>]*class="b_lineclamp[^"]*"[^>]*>(.*?)</p>', chunk, flags=re.S)
+                or re.search(r'<div[^>]*class="b_caption".*?<p[^>]*>(.*?)</p>', chunk, flags=re.S)
+                or re.search(r'<p[^>]*class="b_algoSlug"[^>]*>(.*?)</p>', chunk, flags=re.S)
+                or re.search(r"<p[^>]*>(.*?)</p>", chunk, flags=re.S)
+            )
+            if snip_match:
+                snippet = html_lib.unescape(re.sub(r"<[^>]+>", "", snip_match.group(1))).strip()
+                snippet = re.sub(r"\s+", " ", snippet)
+
+            if title and url.startswith("http"):
+                results.append({"title": title, "url": url, "summary": snippet[:500]})
+            if len(results) >= top_k:
+                break
+        return {"results": results}
+
+
+def search_web(query: str, top_k: int = 6) -> list[dict]:
+    """流水线使用的一站式联网搜索入口，返回统一资料结构（含 url）。"""
+    raw = BingSearchAgent().search(query, top_k=top_k)
+    return format_search_results(raw)
 
 
 class SearchAgent(WebSearchTool):
@@ -76,8 +192,9 @@ def format_search_results(result: dict) -> list[dict]:
         formatted_results.append(
             {
                 "source": "web_search",
-                "title": item["title"],
-                "content": item["summary"],
+                "title": item.get("title", "未命名资料"),
+                "content": item.get("summary", ""),
+                "url": item.get("url", ""),
             }
         )
     return formatted_results

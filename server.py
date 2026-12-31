@@ -65,6 +65,7 @@ def research(req: ResearchRequest):
                 chapter_limit=req.chapter_limit,
             )
             # 完成事件只带统计信息，完整内容已经通过前面的事件增量推给前端
+            mode = result.get("mode", {})
             event_queue.put(
                 {
                     "type": "done",
@@ -72,6 +73,8 @@ def research(req: ResearchRequest):
                         "chapters": len(result["sections"]),
                         "materials": len(result["materials"]),
                         "report_chars": len(result["final_report"]),
+                        "web_sources": mode.get("web_count", 0),
+                        "knowledge_mode": mode.get("knowledge_mode", False),
                     },
                 }
             )

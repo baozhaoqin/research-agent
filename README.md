@@ -8,13 +8,18 @@
 
 ## 功能特性
 
+- **任意主题可调研**：不再局限于内置 AI 教材语料——输入游戏攻略、产品对比、技术调研等任意主题，大纲与正文都围绕该主题生成
+- **真实联网搜索**：内置免 Key 的 Bing 网页搜索（双查询扩展 + URL 去重，requests 失败自动回退系统 curl），结果带标题、摘要与原文链接
+- **主题相关性筛选**：分析 Agent 一次调用完成「剔除跑题/同义歧义资料 + 按主题维度分类」，例如游戏主题下会自动剔除 AI 教材短文和同名歧义词条
+- **大纲真正驱动写作**：LLM 生成主题化结构化大纲（章节数 2/3/4 可选），逐章作为写作标题；LLM 不可用时使用主题自适应兜底大纲，而非固定教材章节
+- **来源透明 + 知识模式**：采用的联网来源在报告末尾生成「参考资料」链接；无可用资料时明确标注「模型知识生成、时效信息以官方为准」，UI 同步显示绿色/琥珀色模式横幅
 - **多 Agent 角色协作**：调度 / 资料收集 / 分析 / 写作 / 汇总五类职责，流水线编排
 - **全程可视化**：左侧六步时间线实时反馈每个 Agent 的执行状态与中间产物
 - **SSE 流式推送**：基于 `fetch + ReadableStream` 解析 Server-Sent Events，无需 WebSocket
-- **四个结果视图**：调研报告（Markdown 渲染）、报告大纲、资料收集（相关度分数条）、分类整理
+- **四个结果视图**：调研报告（Markdown 渲染）、报告大纲、资料收集（联网/本地徽标、相关度分数、采用/剔除状态、可点击来源）、分类整理
 - **报告导出**：一键复制 Markdown / 下载 `.md` 文件
 - **本地知识库检索**：关键词 + 向量余弦相似度双路检索；无 Embedding 服务时自动降级为本地哈希向量，离线可跑
-- **容错降级**：LLM 任务解析 / 分类失败时自动回退规则实现，流程不中断
+- **容错降级**：联网搜索、LLM 任务解析 / 分类 / 大纲任一环节失败都自动降级，流程不中断
 - **Docker 一键部署**：`docker compose up -d --build` 即可在 `http://localhost:8000` 访问
 
 ## 界面预览
@@ -30,12 +35,13 @@
       │  POST /api/research（SSE）
       ▼
 ┌─────────────────────────── pipeline.py 编排 ───────────────────────────┐
-│ ① 调度Agent   task_parser.py            LLM 结构化解析（失败回退规则）      │
-│ ② 收集Agent   local_search.py          local_docs 读取 + 向量余弦排序     │
-│ ③ 分析Agent   document_classifier.py   LLM 结构化分类（失败回退关键词）    │
-│ ④ 写作Agent   outline_generator.py     生成报告大纲                       │
-│ ⑤ 写作Agent   report_writer.py          按大纲逐章生成正文                 │
-│ ⑥ 汇总Agent   report_writer.merge       拼接完整 Markdown 报告            │
+│ ① 调度Agent   task_parser.py            LLM 解析主题/子任务/搜索词（回退规则）│
+│ ② 收集Agent   web_search.py + local_search.py                             │
+│               Bing 联网搜索（免Key）+ local_docs 向量余弦排序              │
+│ ③ 分析Agent   document_classifier.py   主题相关性筛选 + 主题化分类         │
+│ ④ 写作Agent   outline_generator.py     生成主题化结构化大纲（真正驱动写作） │
+│ ⑤ 写作Agent   report_writer.py          按大纲逐章生成正文（资料优先/知识补充）│
+│ ⑥ 汇总Agent   report_writer.merge       标题+来源说明+正文+参考资料        │
 └──────────────────────────────────────────────────────────────────────────┘
       │  SSE 事件：stage / task / documents / classified / outline
       │           section_start / section / report / done / error
@@ -66,7 +72,7 @@ uv run uvicorn server:app --host 127.0.0.1 --port 8000
 ```bash
 uv run python task_parser.py            # 12.2.1 任务解析
 uv run python local_search.py           # 12.2.2 本地资料检索
-uv run python web_search.py             # 12.2.3 网页搜索接口预留
+uv run python web_search.py             # 12.2.3 搜索接口（教材预留服务 + Bing 实现）
 uv run python document_classifier.py    # 12.3.1 资料分类
 uv run python outline_generator.py      # 12.3.2 大纲生成
 uv run python report_writer.py          # 12.3.3 分章节写作
@@ -107,7 +113,7 @@ docker run -d --name research-agent -p 8000:8000 --env-file .env research-agent:
 | `OPENAI_BASE_URL` | 否 | OpenAI 兼容接口地址，默认 `https://api.deepseek.com` |
 | `OPENAI_MODEL` | 否 | 模型名，默认 `deepseek-flash` |
 | `EMBEDDING_MODEL` | 否 | 配置后使用在线 Embeddings；不配置则使用本地哈希向量 |
-| `SEARCH_SERVICE_URL` | 否 | 预留的联网搜索服务地址（12.2.3） |
+| `SEARCH_SERVICE_URL` | 否 | 教材预留的独立搜索服务地址（12.2.3）；Web 流水线默认使用免 Key 的 Bing 抓取，不依赖此变量 |
 
 ## HTTP 接口
 
@@ -120,8 +126,10 @@ docker run -d --name research-agent -p 8000:8000 --env-file .env research-agent:
 `POST /api/research` 请求体：
 
 ```json
-{ "user_input": "调研自主智能体在企业知识管理中的应用，并生成技术分析报告", "chapter_limit": 4 }
+{ "user_input": "部落冲突13本兵种玩法", "chapter_limit": 2 }
 ```
+
+`chapter_limit` 取值 1~4。SSE 事件在原有基础上，`documents` 会推送两次（第二次带 `adopted` 采用状态），`done.stats` 额外包含 `web_sources` 与 `knowledge_mode`。
 
 ## 目录结构
 
@@ -132,10 +140,10 @@ research_agent/
 ├── config.py                  # 环境变量与 OpenAI 兼容客户端
 ├── task_parser.py             # 12.2.1 调研任务解析（规则 + LLM）
 ├── local_search.py            # 12.2.2 文档读取 / 关键词 / 向量检索
-├── web_search.py              # 12.2.3 搜索工具抽象与 HTTP 实现（预留）
-├── document_classifier.py     # 12.3.1 规则分类 + LLM 结构化分类
-├── outline_generator.py       # 12.3.2 报告大纲生成
-├── report_writer.py           # 12.3.3 分章节生成与汇总
+├── web_search.py              # 12.2.3 搜索抽象 + 预留微服务 + 免Key Bing 搜索
+├── document_classifier.py     # 12.3.1 规则分类 + LLM 结构化分类 + 主题筛选分类
+├── outline_generator.py       # 12.3.2 文本大纲 + 主题化结构化大纲（驱动写作）
+├── report_writer.py           # 12.3.3 主题锚定的分章节生成与汇总
 ├── static/
 │   └── index.html             # 单页界面（原生 HTML/CSS/JS，无构建步骤）
 ├── local_docs/                # 本地知识库（3 篇示例资料）
@@ -154,5 +162,6 @@ Python 3.11 · FastAPI · Uvicorn · Server-Sent Events · Pydantic · OpenAI SD
 
 ## 说明
 
-- 本项目为课程学习实战，调研资料来自 `local_docs/` 内置的三篇示例文本；`web_search.py` 中的 `http://search-service/search` 是教材预留的搜索后端占位地址，接入真实搜索服务后即可扩展联网收集能力。
+- 联网资料来自免 Key 的 Bing 网页结果抓取（`web_search.BingSearchAgent`），结果取决于当前网络出口与 Bing 返回，摘要可能较泛；流水线会让分析 Agent 做相关性筛选，并允许写作 Agent 用自身知识补充。若联网结果均不相关或搜索不可用，报告会进入「模型知识模式」并在开头与 UI 横幅中明确提示时效风险（如游戏版本数值请以官方为准）。
+- `web_search.py` 中的 `http://search-service/search` 仍是教材预留的独立搜索微服务地址，可用 `SEARCH_SERVICE_URL` 指向自建 SearXNG/爬虫/内部检索服务；`SearchAgent` 与 `BingSearchAgent` 实现同一接口，可按需替换。
 - DeepSeek 当前不提供 Embeddings 接口，因此默认使用本地字符 n-gram 哈希向量（512 维 + L2 归一化）完成余弦检索，检索流程与在线 Embedding 完全一致；如需语义向量，可在 `.env` 配置兼容的 `EMBEDDING_MODEL`。

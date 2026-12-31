@@ -83,11 +83,13 @@ def parse_task_by_llm(user_input: str) -> dict:
 任务内容：
 {user_input}
 
-返回JSON格式：
-topic
-task_type
-output_format
-sub_tasks
+只返回 JSON（不要 Markdown 代码块），字段：
+- topic: 去掉「调研/写报告」等指令外壳后的核心调研主题，保留用户原文中的关键限定词（如游戏名、版本、型号）
+- task_type: 任务类型，如 research / howto / comparison
+- output_format: 期望产出形式，如 report
+- sub_tasks: 3 个左右子任务的字符串数组
+- search_queries: 2 个最适合搜索引擎检索的中文查询词数组；第一个紧贴 topic 原文，
+  第二个可补充「攻略/玩法/教程/最新/对比」等限定词以获取更具体的资料；不要加引号
 """.strip()
 
     response = client.chat.completions.create(
